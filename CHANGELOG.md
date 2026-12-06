@@ -1,5 +1,12 @@
 # Journal des changements
 
+## 0.4.1 — 29/11/2026
+
+Demande du mainteneur : choisir un petit modèle pour les petites tâches, afin de consommer moins de jetons.
+
+- **Modèle par tâche.** `cc_start` et `cc_reply` acceptent `model` (`haiku`, `sonnet`, `opus` ou un nom complet). Il est passé à Claude Code par `--model` à chaque run de la tâche, y compris à la reprise d'une session, et gardé tant qu'on n'en donne pas un autre. Sans `model`, le réglage *Model* de l'extension s'applique (aucun, par défaut). Un nom invalide (tiret au début, espace, point-virgule…) est refusé avant tout lancement. Le modèle utilisé est montré dans le rapport de la tâche.
+- Test de bout en bout ajouté (`--model` au lancement et à la réponse, conservé aux réponses suivantes, noms invalides refusés).
+
 ## 0.4.0 — 20/11/2026
 
 Après la nuit du 19 au 20/11 : toutes les tâches s'étaient arrêtées vers 2 h sur « You've hit your 5-hour limit · resets 3:10am (Europe/Bucharest) » et n'avaient été relancées qu'à 11 h 45.

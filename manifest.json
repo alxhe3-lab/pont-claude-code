@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "pont-claude-code",
   "display_name": "Pont Claude Code",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Let your Claude chat hand work to Claude Code on your computer, follow it, answer its questions and get the result back. No more copy-paste.",
   "long_description": "Pont Claude Code connects a conversation in the Claude desktop app to Claude Code on the same computer.\n\nThe chat writes the brief, starts Claude Code in the project folder, follows its progress, answers Claude Code's questions itself whenever the answer is already in the conversation, and only interrupts you at the end, or when it needs information that only you have.\n\nIf Claude Code stops on a usage limit, the task waits and resumes by itself after the reset. While work is going on, the Mac is kept awake (caffeinate).\n\nRequires Claude Code to be installed and signed in on this computer (`claude` command).",
   "author": {
@@ -41,7 +41,7 @@
   "tools": [
     {
       "name": "cc_start",
-      "description": "Start Claude Code in a project folder with a full brief."
+      "description": "Start Claude Code in a project folder with a full brief (optional model per task: haiku, sonnet, opus)."
     },
     {
       "name": "cc_wait",
@@ -49,7 +49,7 @@
     },
     {
       "name": "cc_reply",
-      "description": "Answer Claude Code or give the next step, in the same session (until_done to wait for the end)."
+      "description": "Answer Claude Code or give the next step, in the same session (until_done to wait for the end; optional model for the new run)."
     },
     {
       "name": "cc_stop",

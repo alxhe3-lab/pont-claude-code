@@ -84,6 +84,30 @@ r = await c.j("cc_start", { prompt: "x", permission_mode: "default", wait_second
 assert.equal(r.permission_mode, "manual");
 ok("denials surfaced; bypass refused unless enabled; bad mode refused; default→manual");
 
+// model per task: --model on start and on reply, bad names refused, no model = no --model
+{
+  const argsOf = (sid) => readFileSync(logFile, "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((x) => x.args.includes(sid));
+  const modelOf = (run) => (run.args.includes("--model") ? run.args[run.args.indexOf("--model") + 1] : null);
+  let m1 = await c.j("cc_start", { prompt: "petite tâche", model: "haiku", wait_seconds: 10 });
+  assert.equal(m1.model, "haiku");
+  let ra = argsOf(m1.session_id);
+  assert.equal(modelOf(ra[0]), "haiku");
+  m1 = await c.j("cc_reply", { task_id: m1.task_id, message: "suite", model: "sonnet", wait_seconds: 10 });
+  ra = argsOf(m1.session_id);
+  assert.equal(ra.length, 2);
+  assert.equal(modelOf(ra[1]), "sonnet");
+  m1 = await c.j("cc_reply", { task_id: m1.task_id, message: "encore", wait_seconds: 10 });
+  assert.equal(modelOf(argsOf(m1.session_id)[2]), "sonnet"); // the task keeps its model
+  const m2 = await c.j("cc_start", { prompt: "sans modèle", wait_seconds: 10 });
+  assert.equal(modelOf(argsOf(m2.session_id)[0]), null);
+  assert.equal(m2.model, undefined);
+  const bad1 = await c.j("cc_start", { prompt: "x", model: "--dangerously-skip-permissions", wait_seconds: 1 });
+  assert.ok(bad1.isError && /not a valid Claude Code model name/.test(bad1.text));
+  const bad2 = await c.j("cc_reply", { task_id: m1.task_id, message: "x", model: "a b; rm -rf /" });
+  assert.ok(bad2.isError && /not a valid/.test(bad2.text));
+  ok("model per task: --model on start and reply, kept across replies, bad names refused");
+}
+
 // errors
 r = await c.j("cc_start", { prompt: "CRASH", wait_seconds: 10 });
 assert.equal(r.status, "error"); assert.match(r.error, /boom/);

@@ -17,7 +17,7 @@ import {
   isUsageLimitEnd, planAfterLimit, formatHM, createResumeScheduler, createKeepAwake,
 } from "./autoresume.js";
 
-const VERSION = "0.4.0";
+const VERSION = "0.4.1";
 const QUESTION_MARKER = "BRIDGE_QUESTION:";
 const MAX_WAIT_S = 50;          // stay well under the 60 s MCP request timeout of most clients
 const DEFAULT_WAIT_S = 45;
@@ -210,7 +210,7 @@ function touch(t) { tasks.delete(t.id); tasks.set(t.id, t); }
 
 function blankTask() {
   return {
-    id: "", title: "", cwd: "", permissionMode: DEFAULT_MODE, sessionId: null, status: "starting",
+    id: "", title: "", cwd: "", model: "", permissionMode: DEFAULT_MODE, sessionId: null, status: "starting",
     events: [], cursor: 0, runs: 0, result: null, questions: [], denials: [], error: null,
     costUsd: 0, turns: 0, startedAt: null, runStartedAt: null, endedAt: null, durationMs: 0,
     resumeAt: null, autoResumes: 0, autoResumeHistory: [], limitMessage: null,
@@ -218,10 +218,10 @@ function blankTask() {
   };
 }
 
-function newTask({ cwd, permissionMode, sessionId, title }) {
+function newTask({ cwd, permissionMode, sessionId, title, model }) {
   let id;
   do id = randomUUID().slice(0, 8); while (tasks.has(id));
-  const t = { ...blankTask(), id, title: title || "", cwd, permissionMode, sessionId: sessionId || null, startedAt: new Date().toISOString() };
+  const t = { ...blankTask(), id, title: title || "", cwd, model: (model || "").trim(), permissionMode, sessionId: sessionId || null, startedAt: new Date().toISOString() };
   tasks.set(id, t);
   while (tasks.size > MAX_TASKS_SAVED * 2) { // forget the oldest finished tasks
     const old = [...tasks.values()].find((x) => !LIVE.has(x.status) && x.status !== WAITING);
@@ -270,7 +270,8 @@ function runClaude(t, prompt, { resume }) {
   if (resume) args.push("--resume", t.sessionId);
   else { t.sessionId = randomUUID(); args.push("--session-id", t.sessionId); }
   if (ALLOWED_TOOLS) args.push("--allowedTools", ALLOWED_TOOLS);
-  if (MODEL) args.push("--model", MODEL);
+  const model = t.model || MODEL; // the task's own model wins over the extension setting
+  if (model) args.push("--model", model);
 
   Object.assign(t, { status: "running", result: null, questions: [], denials: [], error: null, stderr: "", runStartedAt: Date.now(), endedAt: null, resumeAt: null, limitMessage: null });
   t.runs += 1;
@@ -495,6 +496,7 @@ function report(t) {
     title: t.title || undefined,
     cwd: t.cwd,
     permission_mode: t.permissionMode,
+    model: t.model || undefined,
     session_id: t.sessionId,
     runs: t.runs,
     elapsed_s: Math.round((t.durationMs + (t.runStartedAt ? Date.now() - t.runStartedAt : 0)) / 1000),
@@ -555,6 +557,11 @@ For follow-up work on the same project, prefer cc_reply on the same task: Claude
 
 const modeSchema = z.string().optional().describe("Claude Code permission mode: acceptEdits (edit files, other actions need approval), auto (Claude Code decides what is safe), manual (nothing without approval), dontAsk (only pre-allowed tools), plan (read and plan only), bypassPermissions (everything; only if enabled in settings).");
 
+const modelSchema = z.string().optional().describe("Claude Code model for this task: an alias (haiku, sonnet, opus) or a full model name. Pick a small model (haiku, sonnet) for small or simple tasks to save tokens. Default: the extension's Model setting, else Claude Code's own default. With cc_reply it applies to the next run of the same session.");
+// A model name goes to `claude --model <name>`: letters, digits and . _ : - [ ] / only, never a leading dash.
+const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:\[\]\/-]{0,79}$/;
+const checkModel = (m) => (m === undefined || m === null || m === "" || MODEL_RE.test(m.trim())) ? null : `model "${m}" is not a valid Claude Code model name (an alias such as haiku, sonnet, opus, or a full model name).`;
+
 server.registerTool("cc_start", {
   title: "Start a Claude Code task",
   description: "Start Claude Code on the user's computer in a project folder with a full brief. Returns a task_id and waits up to wait_seconds. To continue a session started elsewhere (e.g. in the terminal), pass its session_id and the same cwd.",
@@ -562,12 +569,15 @@ server.registerTool("cc_start", {
     prompt: z.string().min(1).describe("Complete, self-contained brief for Claude Code."),
     cwd: z.string().optional().describe(`Project folder (absolute or ~/...). Default: ${DEFAULT_CWD}`),
     permission_mode: modeSchema,
+    model: modelSchema,
     session_id: z.string().optional().describe("Resume this existing Claude Code session instead of starting a new one."),
     title: z.string().optional().describe("Short label for the task."),
     wait_seconds: z.number().min(0).max(MAX_WAIT_S).optional().describe(`Seconds to wait before returning (default 30, max ${MAX_WAIT_S}).`),
   },
   annotations: { title: "Start a Claude Code task", readOnlyHint: false, destructiveHint: true, openWorldHint: true },
-}, async ({ prompt, cwd, permission_mode, session_id, title, wait_seconds }) => {
+}, async ({ prompt, cwd, permission_mode, model, session_id, title, wait_seconds }) => {
+  const bad = checkModel(model);
+  if (bad) return fail(bad);
   let dir;
   try { dir = resolveDir(cwd); } catch (e) { return fail(e.message); }
   const m = await checkMode(permission_mode || await defaultMode());
@@ -575,7 +585,7 @@ server.registerTool("cc_start", {
   const sid = session_id?.trim();
   if (sid && !/^[0-9a-f-]{8,}$/i.test(sid)) return fail(`session_id "${sid}" doesn't look like a Claude Code session id (a UUID).`);
   const busy = otherLiveTaskIn(dir);
-  const t = newTask({ cwd: dir, permissionMode: m.mode, sessionId: sid, title });
+  const t = newTask({ cwd: dir, permissionMode: m.mode, sessionId: sid, title, model });
   runClaude(t, prompt, { resume: !!sid });
   await waitFor(t, wait_seconds ?? 30);
   const r = report(t);
@@ -612,19 +622,22 @@ server.registerTool("cc_wait", {
 
 server.registerTool("cc_reply", {
   title: "Reply to a Claude Code task",
-  description: `Send a message into the same Claude Code session: answers to its questions, corrections, or the next step. Optionally change the permission mode. until_done: true waits for the end of the new run (like cc_wait until_done); if that call times out, the run keeps going: follow it with cc_wait, don't send the reply again.`,
+  description: `Send a message into the same Claude Code session: answers to its questions, corrections, or the next step. Optionally change the permission mode or the model (for the new run). until_done: true waits for the end of the new run (like cc_wait until_done); if that call times out, the run keeps going: follow it with cc_wait, don't send the reply again.`,
   inputSchema: {
     task_id: z.string(),
     message: z.string().min(1),
     permission_mode: modeSchema,
+    model: modelSchema,
     wait_seconds: z.number().min(0).max(MAX_WAIT_S).optional().describe("Default 30. Ignored when until_done is true."),
     until_done: untilDoneSchema,
     max_minutes: maxMinutesSchema,
     safety_seconds: safetySchema,
   },
   annotations: { title: "Reply to a Claude Code task", readOnlyHint: false, destructiveHint: true, openWorldHint: true },
-}, async ({ task_id, message, permission_mode, wait_seconds, until_done, max_minutes, safety_seconds }, extra) => {
+}, async ({ task_id, message, permission_mode, model, wait_seconds, until_done, max_minutes, safety_seconds }, extra) => {
   try {
+    const bad = checkModel(model);
+    if (bad) return fail(bad);
     const t = getTask(task_id);
     if (LIVE.has(t.status)) return fail("This task is still running. Call cc_wait first, or cc_stop it.");
     if (!t.sessionId) return fail("This task has no Claude Code session to resume; use cc_start.");
@@ -633,6 +646,7 @@ server.registerTool("cc_reply", {
       if (m.error) return fail(m.error);
       t.permissionMode = m.mode;
     }
+    if (model && model.trim()) t.model = model.trim();
     try { resolveDir(t.cwd); } catch (e) { return fail(e.message); }
     runClaude(t, message, { resume: true });
     if (until_done) return afterWait(t, await waitUntilDone(t, untilDoneOpts(max_minutes, safety_seconds), extra));

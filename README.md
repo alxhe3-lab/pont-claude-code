@@ -69,9 +69,9 @@ Quand une action est bloquée, la tâche passe en `needs_permission`. Le reste d
 
 | Outil | Rôle |
 |---|---|
-| `cc_start` | lance une tâche (brief, dossier, mode ; `session_id` pour reprendre une session existante, même lancée dans le terminal) |
+| `cc_start` | lance une tâche (brief, dossier, mode, `model` : haiku, sonnet, opus ou un nom complet, pour qu'une petite tâche consomme peu ; `session_id` pour reprendre une session existante, même lancée dans le terminal) |
 | `cc_wait` | attend jusqu'à 50 s et renvoie la progression, puis le rapport, les questions ou les actions bloquées. Avec `until_done: true`, attend la fin de l'exécution, mais rend la main d'elle-même au bout de 70 s (limite de sécurité `safety_seconds`) avec le statut `running` |
-| `cc_reply` | répond ou donne l'étape suivante dans **la même session** Claude Code ; accepte aussi `until_done`, `max_minutes` et `safety_seconds` |
+| `cc_reply` | répond ou donne l'étape suivante dans **la même session** Claude Code ; accepte aussi `until_done`, `max_minutes`, `safety_seconds` et `model` (nouveau modèle pour le run suivant, gardé ensuite) |
 | `cc_stop` | interrompt la tâche et ce qu'elle a lancé (serveur de dev…), ou annule sa reprise automatique ; la session est gardée |
 | `cc_list` | tâches récentes (gardées après un redémarrage, avec `resume_at` pour celles qui attendent leur limite) et réglages détectés ; avertit si le mode par défaut est `bypassPermissions` (« mode par défaut dangereux, préférez acceptEdits ») |
 

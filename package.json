@@ -1,6 +1,6 @@
 {
   "name": "pont-claude-code",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Bridge a Claude chat (Claude Desktop) and Claude Code: delegate, follow, answer questions, get results — no copy-paste.",
   "main": "dist/index.mjs",
   "scripts": {
